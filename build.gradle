@@ -1,3 +1,4 @@
+
 name: Build RTS Mod
 
 on:
@@ -36,7 +37,8 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: forge-${{ runner.os }}-${{ hashFiles('build.gradle', 'settings.gradle') }}
-          restore-keys: forge-${{ runner.os }}-
+          restore-keys: |
+            forge-${{ runner.os }}-
 
       - name: Build mod
         run: gradle build --no-daemon --stacktrace
@@ -44,28 +46,28 @@ jobs:
       - name: Show built files
         run: ls -lh build/libs/
 
-      # Копируем только основной JAR (без -sources и -dev)
       - name: Copy main JAR
         run: |
           mkdir -p output
-          cp build/libs/rts-mod-*.jar output/ 2>/dev/null || true
-          # Удаляем лишние если попали
-          rm -f output/*-sources.jar output/*-dev.jar
+          find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' -exec cp {} output/ \;
+          echo "Checking JAR files..."
           ls -lh output/
+          test -n "$(find output -name '*.jar' -print -quit)"
 
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
           name: rts-mod-${{ github.sha }}
-          path: output/
+          path: output/*.jar
           if-no-files-found: error
           retention-days: 30
 
   release:
-    name: Publish Release
+    name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
+
     permissions:
       contents: write
 
@@ -91,16 +93,18 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: forge-${{ runner.os }}-${{ hashFiles('build.gradle', 'settings.gradle') }}
-          restore-keys: forge-${{ runner.os }}-
+          restore-keys: |
+            forge-${{ runner.os }}-
 
       - name: Build mod
-        run: gradle build --no-daemon
+        run: gradle build --no-daemon --stacktrace
 
       - name: Copy main JAR
         run: |
           mkdir -p output
-          cp build/libs/rts-mod-*.jar output/
-          rm -f output/*-sources.jar output/*-dev.jar
+          find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' -exec cp {} output/ \;
+          ls -lh output/
+          test -n "$(find output -name '*.jar' -print -quit)"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -109,11 +113,15 @@ jobs:
           body: |
             ## RTS Mod for Minecraft Forge 1.20.1
 
-            **Версия:** ${{ github.ref_name }}
-            **Forge:** 47.2.0 | **Java:** 17
+            **Version:** ${{ github.ref_name }}
+            **Forge:** 47.2.0+
+            **Java:** 17
 
-            ### Установка
-            1. Скачай `.jar` ниже
-            2. Положи в `.minecraft/mods/`
-            3. Запусти Minecraft с профилем Forge 1.20.1
-          files: output/rts-mod-*.jar
+            ### Installation
+            1. Download the `.jar` file below.
+            2. Put it into `.minecraft/mods/`
+            3. Launch Minecraft with Forge 1.20.1.
+
+          files: output/*.jar
+          draft: false
+          prerelease: false
